@@ -1,0 +1,6 @@
+SELECT
+    status
+FROM
+    jobs
+WHERE
+    id = ?;

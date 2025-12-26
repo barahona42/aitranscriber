@@ -43,7 +43,9 @@
                 "echo": true,
                 "reveal": "always"
             },
-            "dependsOn": []
+            "dependsOn": [
+                "Build downloader"
+            ]
         },
         {
             "label": "Test endpoint ytdl",

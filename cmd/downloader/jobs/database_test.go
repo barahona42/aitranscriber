@@ -42,6 +42,9 @@ func TestNewFileDB(t *testing.T) {
 			if err := db.CloseJob(context.TODO(), j, jobs.JOB_STATUS_ACTIVE); err != nil {
 				t.Fatal(err)
 			}
+			s, err := db.GetJobStatus(context.TODO(), j.GetId())
+			assert.NoError(t, err)
+			assert.NotEqual(t, jobs.JOB_STATUS_NULL, s)
 		})
 	}
 	if err := db.Close(context.TODO()); err != nil {

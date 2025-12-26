@@ -10,6 +10,7 @@ import (
 	"context"
 	"database/sql"
 	_ "embed"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -25,6 +26,7 @@ type Database interface {
 	CreateJob(context.Context, Job) error           // creates and activates a job
 	CloseJob(context.Context, Job, jobstatus) error // closes a given job by setting its status
 	Close(context.Context) error                    // closes the database
+	GetJobStatus(context.Context, string) (jobstatus, error)
 }
 
 // TODO: looks like we could use a conn check-out/return pattern to
@@ -45,7 +47,7 @@ func (db *filedb) getconn(ctx context.Context) (*sql.Conn, error) {
 	return conn, nil
 }
 
-func (db *filedb) CreateJob(ctx context.Context, j Job) error {
+func (db *filedb) exec(ctx context.Context, op func(*sql.Tx) error) error {
 	conn, err := db.getconn(ctx)
 	if err != nil {
 		return fmt.Errorf("get conn: %w", err)
@@ -59,54 +61,70 @@ func (db *filedb) CreateJob(ctx context.Context, j Job) error {
 	if err != nil {
 		return fmt.Errorf("transaction: %w", err)
 	}
-	_, err = tx.ExecContext(
-		ctx,
-		filedb_query_insert_job,
-		j.GetId(),
-		j.Name(),
-		JOB_STATUS_ACTIVE,
-		truncatedutc(time.Now()),
-		truncatedutc(time.Now()))
+	return op(tx)
+}
+
+func (db *filedb) GetJobStatus(ctx context.Context, jobid string) (jobstatus, error) {
+	conn, err := db.getconn(ctx)
 	if err != nil {
-		// TODO: not sure if this is actually necessary
-		slog.With("error", tx.Rollback()).Warn("rolled back txn")
-		return fmt.Errorf("exec: %w", err)
+		return JOB_STATUS_NULL, fmt.Errorf("get conn: %w", err)
+	}
+	defer func() {
+		if err := conn.Close(); err != nil {
+			slog.With("error", err).Error("conn close failed")
+		}
+	}()
+	tx, err := conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return JOB_STATUS_NULL, fmt.Errorf("transaction: %w", err)
+	}
+	var status jobstatus
+	err = tx.
+		QueryRowContext(ctx, filedb_query_get_job_status, jobid).
+		Scan(&status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return JOB_STATUS_NULL, nil
+	} else if err != nil {
+		return JOB_STATUS_NULL, fmt.Errorf("scan: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit: %w", err)
+		return JOB_STATUS_NULL, fmt.Errorf("commit: %w", err)
 	}
-	return nil
+	return status, nil
+}
+
+func (db *filedb) CreateJob(ctx context.Context, j Job) error {
+	return db.exec(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, filedb_query_insert_job, j.GetId(), j.Name(), JOB_STATUS_ACTIVE, truncatedutc(time.Now()), time.Time{})
+		if err != nil {
+			slog.With("error", tx.Rollback()).Warn("rolled back txn")
+			return fmt.Errorf("exec: %w", err)
+		}
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("commit: %w", err)
+		}
+		return nil
+	})
 }
 
 func (db *filedb) CloseJob(ctx context.Context, j Job, status jobstatus) error {
-	conn, err := db.getconn(ctx)
-	if err != nil {
-		return fmt.Errorf("get conn: %w", err)
-	}
-	defer func() {
-		if err := conn.Close(); err != nil {
-			slog.With("error", err).Error("conn close failed")
+	return db.exec(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(
+			ctx,
+			filedb_query_close_job,
+			status,
+			truncatedutc(time.Now()),
+			j.GetId())
+		if err != nil {
+			// TODO: not sure if this is actually necessary
+			slog.With("error", tx.Rollback()).Warn("rolled back txn")
+			return fmt.Errorf("exec: %w", err)
 		}
-	}()
-	tx, err := conn.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("transaction: %w", err)
-	}
-	_, err = tx.ExecContext(
-		ctx,
-		filedb_query_close_job,
-		status,
-		truncatedutc(time.Now()),
-		j.GetId())
-	if err != nil {
-		// TODO: not sure if this is actually necessary
-		slog.With("error", tx.Rollback()).Warn("rolled back txn")
-		return fmt.Errorf("exec: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit: %w", err)
-	}
-	return nil
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("commit: %w", err)
+		}
+		return nil
+	})
 }
 
 func (db *filedb) Close(_ context.Context) error {

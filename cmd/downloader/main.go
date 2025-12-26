@@ -37,7 +37,7 @@ func StartServer(ctx context.Context, cfg *Configuration) error {
 	}
 	slog.With("addr", cfg.ServerAddress, "port", cfg.ServerPort).Info("starting server")
 	mux := http.NewServeMux()
-	mux.HandleFunc("/ytdl", controllers.Handler_ytdl)
+	controllers.Register(mux)
 	err := http.ListenAndServe(fmt.Sprintf("%s:%s", cfg.ServerAddress, cfg.ServerPort), mux)
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("serve: %w", err)

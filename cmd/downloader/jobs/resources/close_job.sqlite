@@ -3,4 +3,5 @@ UPDATE
 SET
     status = ?,
     closedat = ?
-WHERE id = ?;
+WHERE
+    id = ?;
