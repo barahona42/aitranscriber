@@ -1,11 +1,12 @@
 package jobs_test
 
 import (
-	"aitranscriber/cmd/downloader/jobs"
 	"context"
 	"fmt"
 	"path"
 	"testing"
+
+	"github.com/barahona42/aitranscriber/cmd/downloader/jobs"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"

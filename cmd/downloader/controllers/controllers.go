@@ -1,7 +1,6 @@
 package controllers
 
 import (
-	"aitranscriber/cmd/downloader/jobs"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -9,6 +8,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/barahona42/aitranscriber/cmd/downloader/jobs"
 )
 
 var (

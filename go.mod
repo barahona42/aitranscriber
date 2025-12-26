@@ -1,4 +1,4 @@
-module aitranscriber
+module github.com/barahona42/aitranscriber
 
 go 1.25.3
 

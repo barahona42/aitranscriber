@@ -1,13 +1,14 @@
 package main
 
 import (
-	"aitranscriber/cmd/downloader/controllers"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
+
+	"github.com/barahona42/aitranscriber/cmd/downloader/controllers"
 )
 
 var (
