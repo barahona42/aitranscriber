@@ -22,11 +22,23 @@ func truncatedutc(o time.Time) time.Time {
 	return o.In(time.UTC).Truncate(time.Second)
 }
 
-type Database interface {
+// Job management
+type JobDatabase interface {
 	CreateJob(context.Context, Job) error           // creates and activates a job
 	CloseJob(context.Context, Job, jobstatus) error // closes a given job by setting its status
-	Close(context.Context) error                    // closes the database
 	GetJobStatus(context.Context, string) (jobstatus, error)
+}
+
+// Job File management
+type JobFileDatabase interface {
+	GetJobFiles(context.Context, string) ([]string, error)
+	StoreJobFiles(context.Context, string, ...string) error
+}
+type Database interface {
+	JobDatabase
+	JobFileDatabase
+	Close(context.Context) error // closes the database
+
 }
 
 // TODO: looks like we could use a conn check-out/return pattern to
@@ -127,6 +139,60 @@ func (db *filedb) CloseJob(ctx context.Context, j Job, status jobstatus) error {
 	})
 }
 
+func (db *filedb) StoreJobFiles(ctx context.Context, jobid string, filenames ...string) error {
+	return db.exec(ctx, func(tx *sql.Tx) error {
+		var errs error
+		for i := range filenames {
+			// TODO: query
+			_, err := tx.ExecContext(ctx, filedb_query_store_job_file, filenames[i], jobid, truncatedutc(time.Now()))
+			errs = errors.Join(errs, err)
+		}
+		if errs != nil {
+			// TODO: not sure if this is actually necessary
+			slog.With("error", tx.Rollback()).Warn("rolled back txn")
+			return fmt.Errorf("exec: %w", errs)
+		}
+		if err := tx.Commit(); err != nil {
+			slog.With("error", tx.Rollback()).Warn("rolled back txn")
+			return fmt.Errorf("commit: %w", err)
+		}
+		return nil
+	})
+}
+
+func (db *filedb) GetJobFiles(ctx context.Context, jobid string) ([]string, error) {
+	conn, err := db.getconn(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("get conn: %w", err)
+	}
+	defer func() {
+		if err := conn.Close(); err != nil {
+			slog.With("error", err).Error("conn close failed")
+		}
+	}()
+	tx, err := conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, fmt.Errorf("transaction: %w", err)
+	}
+	rows, err := tx.QueryContext(ctx, filedb_query_get_job_file, jobid)
+	if err != nil {
+		return nil, fmt.Errorf("query: %w", err)
+	}
+	defer rows.Close()
+	var filenames []string
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			return nil, fmt.Errorf("scan: %w", err)
+		}
+		filenames = append(filenames, v)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit: %w", err)
+	}
+	return filenames, nil
+}
+
 func (db *filedb) Close(_ context.Context) error {
 	if db.db == nil {
 		return nil
@@ -142,8 +208,12 @@ func NewFileDB(ctx context.Context, file string) (Database, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open: %w", err)
 	}
+	// TODO: use txn for this stuff
 	if _, err := db.ExecContext(ctx, filedb_query_create_jobs_table); err != nil {
 		return nil, fmt.Errorf("create jobs table: %w", err)
+	}
+	if _, err := db.ExecContext(ctx, filedb_query_create_jobfiles_table); err != nil {
+		return nil, fmt.Errorf("create jobfiles table: %w", err)
 	}
 	return &filedb{db: db}, nil
 }

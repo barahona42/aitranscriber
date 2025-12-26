@@ -28,6 +28,11 @@ func TestNewFileDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		if err := db.Close(context.TODO()); err != nil {
+			t.Fatal(err)
+		}
+	})
 	t.Run("create job dupe id", func(t *testing.T) {
 		j := testjob{uuid.NewString()}
 		assert.NoError(t, db.CreateJob(context.TODO(), j))
@@ -47,7 +52,13 @@ func TestNewFileDB(t *testing.T) {
 			assert.NotEqual(t, jobs.JOB_STATUS_NULL, s)
 		})
 	}
-	if err := db.Close(context.TODO()); err != nil {
-		t.Fatal(err)
-	}
+	t.Run("JobFileDatabase", func(t *testing.T) {
+		j := testjob{uuid.NewString()}
+		if err := db.StoreJobFiles(context.TODO(), j.GetId(), "mock0.txt", "mock1.txt"); err != nil {
+			t.Fatal(err)
+		}
+		jobfiles, err := db.GetJobFiles(context.TODO(), j.GetId())
+		assert.NoError(t, err)
+		assert.Len(t, jobfiles, 2)
+	})
 }

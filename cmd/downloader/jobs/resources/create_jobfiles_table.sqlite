@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS jobfiles (
+    filename TEXT PRIMARY KEY UNIQUE,
+    jobid TEXT,
+    createdat DATETIME
+);
