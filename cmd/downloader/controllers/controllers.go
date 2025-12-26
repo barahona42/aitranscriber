@@ -9,16 +9,17 @@ import (
 	"net/http"
 	"sync"
 	"time"
-
-	"github.com/google/uuid"
 )
 
 var (
 	jobsqueue      chan jobs.Job = make(chan jobs.Job)    // queue for jobs
 	shutdownsignal chan struct{} = make(chan struct{}, 1) // catches shutdown signal
+	globaljobopts  *jobs.Options = jobs.JobOptions()
 )
 
 func Initialize(jobsdbfile, ytdldir string) error {
+	globaljobopts.SetDownloadYoutubeJobDir(ytdldir)
+	slog.With("ytdldir", ytdldir).Info("global job options configured")
 	errschan := make(chan error)
 	go func() {
 		<-shutdownsignal
@@ -65,6 +66,7 @@ func Initialize(jobsdbfile, ytdldir string) error {
 			})
 		}
 	}()
+	close(errschan)
 	return <-errschan
 }
 
@@ -73,7 +75,7 @@ type Request_ytdl struct {
 	Url string `json:"url"`
 }
 type Response_ytdl struct {
-	Job *jobs.DownloadYoutubeJob `json:"job"`
+	JobId string `json:"job_id"`
 }
 
 func Handler_ytdl(w http.ResponseWriter, r *http.Request) {
@@ -82,8 +84,8 @@ func Handler_ytdl(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid request", http.StatusBadRequest)
 		return
 	}
-	j := &jobs.DownloadYoutubeJob{JobID: uuid.NewString(), URL: req.Url}
-	data, err := json.Marshal(Response_ytdl{Job: j})
+	j := jobs.NewDownloadYoutubeJob(req.Url, globaljobopts)
+	data, err := json.Marshal(Response_ytdl{JobId: j.GetId()})
 	if err != nil {
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return

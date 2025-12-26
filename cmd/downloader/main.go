@@ -10,6 +10,10 @@ import (
 	"os"
 )
 
+var (
+	BuildVersion string = ""
+)
+
 func fatalerror(err error, format string, a ...any) {
 	slog.
 		With("error", err).
@@ -41,6 +45,7 @@ func StartServer(ctx context.Context, cfg *Configuration) error {
 }
 
 func main() {
+	slog.With("build_version", BuildVersion).Info("starting application")
 	cfg, err := initialieconfig(context.Background())
 	if err != nil {
 		fatalerror(err, "initialize failure")

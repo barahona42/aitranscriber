@@ -8,8 +8,9 @@ ENV CGO_ENABLED=1
 ADD . .
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 RUN --mount=type=cache,target=/root/.cache/go-build \
-    go build -a -o /var/build/downloader ./cmd/downloader/
+    go build -ldflags "-X 'main.BuildVersion=$(date)'" -o /var/build/downloader ./cmd/downloader/
 
+# TODO: set the user of the process so mounts aren't owned by root
 FROM alpine AS downloader
 RUN apk add --no-cache ffmpeg python3 sqlite
 ADD https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp /usr/local/bin/yt-dlp

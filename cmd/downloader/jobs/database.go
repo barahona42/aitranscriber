@@ -17,6 +17,10 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
+func truncatedutc(o time.Time) time.Time {
+	return o.In(time.UTC).Truncate(time.Second)
+}
+
 type Database interface {
 	CreateJob(context.Context, Job) error           // creates and activates a job
 	CloseJob(context.Context, Job, jobstatus) error // closes a given job by setting its status
@@ -61,8 +65,8 @@ func (db *filedb) CreateJob(ctx context.Context, j Job) error {
 		j.GetId(),
 		j.Name(),
 		JOB_STATUS_ACTIVE,
-		time.Now().In(time.UTC),
-		time.Time{}.In(time.UTC))
+		truncatedutc(time.Now()),
+		truncatedutc(time.Now()))
 	if err != nil {
 		// TODO: not sure if this is actually necessary
 		slog.With("error", tx.Rollback()).Warn("rolled back txn")
@@ -75,6 +79,33 @@ func (db *filedb) CreateJob(ctx context.Context, j Job) error {
 }
 
 func (db *filedb) CloseJob(ctx context.Context, j Job, status jobstatus) error {
+	conn, err := db.getconn(ctx)
+	if err != nil {
+		return fmt.Errorf("get conn: %w", err)
+	}
+	defer func() {
+		if err := conn.Close(); err != nil {
+			slog.With("error", err).Error("conn close failed")
+		}
+	}()
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("transaction: %w", err)
+	}
+	_, err = tx.ExecContext(
+		ctx,
+		filedb_query_close_job,
+		status,
+		truncatedutc(time.Now()),
+		j.GetId())
+	if err != nil {
+		// TODO: not sure if this is actually necessary
+		slog.With("error", tx.Rollback()).Warn("rolled back txn")
+		return fmt.Errorf("exec: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit: %w", err)
+	}
 	return nil
 }
 

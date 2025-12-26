@@ -1,0 +1,6 @@
+UPDATE
+    jobs
+SET
+    status = ?,
+    closedat = ?
+WHERE id = ?;

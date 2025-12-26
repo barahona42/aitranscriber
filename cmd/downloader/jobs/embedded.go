@@ -7,4 +7,6 @@ var (
 	filedb_query_create_jobs_table string
 	//go:embed resources/insert_job.sqlite
 	filedb_query_insert_job string
+	//go:embed resources/close_job.sqlite
+	filedb_query_close_job string
 )

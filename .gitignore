@@ -1,0 +1,3 @@
+.local/
+build/
+cmd/downloader/jobs/testdata/filedb.db
