@@ -1,0 +1,5 @@
+INSERT INTO jobs (
+    id, name, status, createdat, closedat
+) VALUES (
+    ?, ?, ?, ?, ?
+);

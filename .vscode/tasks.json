@@ -1,0 +1,65 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Build downloader",
+            "type": "shell",
+            "command": "docker",
+            "args": [
+                "build",
+                "--target",
+                "downloader",
+                "-t",
+                "aitranscriber/downloader",
+                "-f",
+                "docker/Dockerfile",
+                "."
+            ],
+            "group": "build",
+            "presentation": {
+                "echo": true,
+                "reveal": "always",
+                "panel": "shared",
+                "showReuseMessage": true,
+                "clear": false
+            }
+        },
+        {
+            "label": "Run server downloader",
+            "type": "shell",
+            "command": "docker",
+            "args": [
+                "run",
+                "--rm",
+                "-ti",
+                "-p",
+                "8080:8080",
+                "-v",
+                ".local/var/downloader:/var/downloader",
+                "aitranscriber/downloader"
+            ],
+            "group": "build",
+            "presentation": {
+                "echo": true,
+                "reveal": "always"
+            },
+            "dependsOn": []
+        },
+        {
+            "label": "Test endpoint ytdl",
+            "type": "shell",
+            "command": "curl",
+            "args": [
+                "localhost:8080",
+                "-if",
+                "-d",
+                "{}"
+            ],
+            "group": "test",
+            "presentation": {
+                "reveal": "always",
+                "panel": "new"
+            }
+        }
+    ]
+}

@@ -1,0 +1,10 @@
+package jobs
+
+import _ "embed"
+
+var (
+	//go:embed resources/create_jobs_table.sqlite
+	filedb_query_create_jobs_table string
+	//go:embed resources/insert_job.sqlite
+	filedb_query_insert_job string
+)
